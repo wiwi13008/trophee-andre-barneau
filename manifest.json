@@ -1,7 +1,7 @@
 {
-  "name": "Trophée André BARNEAU – Golf des Milles",
+  "name": "Trophée André BARNEAU – 12 parcours",
   "short_name": "Trophée TAB",
-  "description": "Le Trophée André BARNEAU : les 18 trous du Golf des Milles, seul contre Bobby.",
+  "description": "Le Trophée André BARNEAU : 12 parcours, seul contre Bobby. Départs blancs ou rouges.",
   "lang": "fr",
   "start_url": "./index.html",
   "scope": "./",

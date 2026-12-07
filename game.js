@@ -235,20 +235,41 @@ function drawGreenView() {
 // ---------------------------------------------------------------------
 // Réglages du jeu
 // ---------------------------------------------------------------------
-const CLUBS = [
-  { name: 'Driver',  d: 190 },
-  { name: 'Bois 3',  d: 170 },
-  { name: 'Hybride', d: 155 },
-  { name: 'Fer 5',   d: 145 },
-  { name: 'Fer 6',   d: 135 },
-  { name: 'Fer 7',   d: 125 },
-  { name: 'Fer 8',   d: 115 },
-  { name: 'Fer 9',   d: 105 },
-  { name: 'PW',      d: 90 },
-  { name: 'SW',      d: 70 },
-  { name: 'LW',      d: 45 },
+// Deux jeux de clubs : les départs blancs (homme) et rouges (femme).
+// Le driver est étalonné à 200 m pour un homme, 160 m pour une femme.
+const CLUBS_MEN = [
+  { name: 'Driver',  d: 200 },
+  { name: 'Bois 3',  d: 180 },
+  { name: 'Hybride', d: 165 },
+  { name: 'Fer 5',   d: 150 },
+  { name: 'Fer 6',   d: 140 },
+  { name: 'Fer 7',   d: 130 },
+  { name: 'Fer 8',   d: 120 },
+  { name: 'Fer 9',   d: 110 },
+  { name: 'PW',      d: 95 },
+  { name: 'SW',      d: 75 },
+  { name: 'LW',      d: 50 },
+];
+const CLUBS_WOMEN = [
+  { name: 'Driver',  d: 160 },
+  { name: 'Bois 3',  d: 145 },
+  { name: 'Hybride', d: 132 },
+  { name: 'Fer 5',   d: 120 },
+  { name: 'Fer 6',   d: 112 },
+  { name: 'Fer 7',   d: 104 },
+  { name: 'Fer 8',   d: 96 },
+  { name: 'Fer 9',   d: 88 },
+  { name: 'PW',      d: 76 },
+  { name: 'SW',      d: 60 },
+  { name: 'LW',      d: 40 },
 ];
 const PUTTER = { name: 'Putter', d: 0 };
+function clubs() { return S.tee === 'red' ? CLUBS_WOMEN : CLUBS_MEN; }
+// La distance affichée d'un club est la distance totale sur un bon lie (vol + roulé).
+// Le roulé nominal vaut 10 % du vol : on enlève donc 10 % au vol pour que le
+// driver ne dépasse pas 200 m (homme) ou 160 m (femme), roulé compris.
+const ROLL_NOMINAL = 0.10;
+function clubCarry(c, lie) { return c.d * LIE_POWER[lie] / (1 + ROLL_NOMINAL); }
 
 // codes de la carte des lies (voir export_game.py)
 const LIE = { GROUND: 0, HIGH: 1, ROUGH: 2, FAIRWAY: 3, TEE: 4, GREEN: 5, BUNKER: 6, WATER: 7, TREES: 8, OUT: 9 };
@@ -267,6 +288,7 @@ const SLOPE_GAIN = 0.55;           // effet de la pente sur la balle au putting
 // ---------------------------------------------------------------------
 const S = {
   holeNo: 1, data: null, img: null, lie: null, elev: null,
+  course: null, tee: 'white', pars: null, courses: [],
   ball: { x: 0, y: 0 }, prevBall: { x: 0, y: 0 }, ballLie: LIE.TEE,
   strokes: 0, clubIdx: 5, aim: 0,              // aim : angle en radians, 0 = vers le haut de l'écran
   phase: 'loading',                             // aim | power | flying | rolling | done
@@ -297,19 +319,23 @@ function pixels(img) {
   return { w: img.width, h: img.height, d: x.getImageData(0, 0, img.width, img.height).data };
 }
 
+function dataBase() { return S.course ? `data/courses/${S.course}` : 'data'; }
+
 async function loadHole(n) {
   GV = null;
   S.phase = 'loading';
   say('Chargement du trou ' + n + '…');
+  const base = dataBase();
   const [meta, img, lieImg, elevImg] = await Promise.all([
-    fetch(`data/hole_${n}.json`).then((r) => r.json()),
-    loadImage(`data/hole_${n}.jpg`),
-    loadImage(`data/lie_${n}.png`),
-    loadImage(`data/elev_${n}.png`),
+    fetch(`${base}/hole_${n}.json`).then((r) => r.json()),
+    loadImage(`${base}/hole_${n}.jpg`),
+    loadImage(`${base}/lie_${n}.png`),
+    loadImage(`${base}/elev_${n}.png`),
   ]);
   S.holeNo = n; S.data = meta; S.img = img;
   S.lie = pixels(lieImg); S.elev = pixels(elevImg);
-  S.ball = { x: meta.tee[0], y: meta.tee[1] };
+  const teePt = (S.tee === 'red' && meta.teeF) ? meta.teeF : meta.tee;
+  S.ball = { x: teePt[0], y: teePt[1] };
   S.prevBall = { ...S.ball };
   S.ballLie = LIE.TEE;
   S.strokes = 0;
@@ -355,8 +381,11 @@ function gauss() { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v 
 // Vent : relevé en direct aux Milles (Open-Meteo), sinon vent tiré au hasard
 // ---------------------------------------------------------------------
 async function loadWind() {
+  const c = S.courses.find((x) => x.id === S.course);
+  const lat = (c && c.lat) || 43.4846;
+  const lon = (c && c.lon) || 5.3680;
   try {
-    const r = await fetch('https://api.open-meteo.com/v1/forecast?latitude=43.4846&longitude=5.3680&current=wind_speed_10m,wind_direction_10m');
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=wind_speed_10m,wind_direction_10m`);
     const j = await r.json();
     S.wind = { from: j.current.wind_direction_10m, kmh: Math.round(j.current.wind_speed_10m) };
   } catch (e) {
@@ -381,7 +410,7 @@ function onGreen() {
   if (!S.data) return false;
   return (S.ballLie === LIE.ROUGH || S.ballLie === LIE.FAIRWAY) && dist(S.ball, pin()) < 15;
 }
-function currentClub() { return onGreen() ? PUTTER : CLUBS[S.clubIdx]; }
+function currentClub() { return onGreen() ? PUTTER : clubs()[S.clubIdx]; }
 
 // point de visée qui suit la ligne de jeu (utile dans les doglegs)
 function aimPointAlongLine(carry) {
@@ -409,6 +438,33 @@ function aimPointAlongLine(carry) {
   return P;
 }
 
+// Point de visée sûr : on part de la ligne du trou, mais si le atterrissage
+// (et le début du roulé) tombe dans l'eau ou hors limites, on décale la visée
+// de quelques degrés à droite ou à gauche jusqu'à trouver un endroit jouable.
+function safeAimPoint(carry) {
+  const base = aimPointAlongLine(carry);
+  const baseAng = angleTo(S.ball, base);
+  const safe = (ang, d) => {
+    const p = step(S.ball, ang, d);
+    const l = lieAt(p.x, p.y);
+    return l !== LIE.WATER && l !== LIE.OUT;
+  };
+  const ok = (ang) => {
+    if (!safe(ang, carry)) return false;
+    // si le coup n'atteint pas le drapeau, on vérifie aussi le début du roulé
+    if (dist(S.ball, pin()) <= carry * 1.05) return true;
+    return safe(ang, carry * 1.10);
+  };
+  if (ok(baseAng)) return base;
+  for (let deg = 3; deg <= 48; deg += 3) {
+    for (const sign of [1, -1]) {
+      const ang = baseAng + sign * deg * Math.PI / 180;
+      if (ok(ang)) return step(S.ball, ang, carry);
+    }
+  }
+  return base;
+}
+
 function suggestClub() {
   const P = pin(), d = dist(S.ball, P);
   const dz = elevAt(P.x, P.y) - elevAt(S.ball.x, S.ball.y);
@@ -416,7 +472,8 @@ function suggestClub() {
   const lieF = LIE_POWER[S.ballLie];
   const need = (d + dz + head * d / 100 * 0.5) / lieF;
   let idx = 0;
-  for (let i = 0; i < CLUBS.length; i++) if (CLUBS[i].d >= need * 0.98) idx = i;
+  const C = clubs();
+  for (let i = 0; i < C.length; i++) if (C[i].d >= need * 0.98) idx = i;
   return { idx, d, dz, w, need };
 }
 
@@ -433,7 +490,7 @@ function prepareShot(first) {
     GV = null;
     const sug = suggestClub();
     S.clubIdx = sug.idx;
-    S.aim = angleTo(S.ball, aimPointAlongLine(CLUBS[S.clubIdx].d * LIE_POWER[S.ballLie]));
+    S.aim = angleTo(S.ball, safeAimPoint(clubCarry(clubs()[S.clubIdx], S.ballLie)));
     adviceLong(sug, first);
   }
   updateClub(); setCamera(true); updateHud();
@@ -448,8 +505,9 @@ function adviceLong(sug, first) {
   if (Math.abs(sug.dz) >= 3) parts[parts.length - 1] += sug.dz > 0 ? `, ça monte de ${Math.round(sug.dz)} m` : `, ça descend de ${Math.round(-sug.dz)} m`;
   if (S.wind.kmh >= 8) parts[parts.length - 1] += `, vent ${sug.w.label}`;
   parts[parts.length - 1] += '.';
-  if (sug.need > CLUBS[0].d) parts.push('Trop loin pour un seul coup : jouez le fairway !');
-  else parts.push(`Prenez le ${CLUBS[sug.idx].name}.`);
+  const C = clubs();
+  if (sug.need > C[0].d) parts.push('Trop loin pour un seul coup : jouez le fairway !');
+  else parts.push(`Prenez le ${C[sug.idx].name}.`);
   say(parts.join(' '));
 }
 
@@ -491,12 +549,11 @@ function hit(p) {
   updateHud();
   if (onGreen()) return putt(p);
 
-  const club = CLUBS[S.clubIdx];
-  const lieF = LIE_POWER[S.ballLie];
+  const club = clubs()[S.clubIdx];
   // précision : plus on force (au-delà de 95 %), plus on disperse
   const sdAng = (2.2 + (p > 0.95 ? 3 : 0) + (S.ballLie === LIE.ROUGH || S.ballLie === LIE.HIGH ? 1.5 : 0)) * Math.PI / 180;
   const ang = S.aim + gauss() * sdAng;
-  let carry = club.d * Math.min(p, 1) * lieF * (1 + gauss() * 0.04);
+  let carry = clubCarry(club, S.ballLie) * Math.min(p, 1) * (1 + gauss() * 0.04);
   // vent : la balle dérive pendant le vol
   const w = windInHole();
   const drift = S.wind.kmh * carry / 100 * 0.5;
@@ -537,6 +594,8 @@ function afterLanding(land, shotAng, carry) {
 
 function penalty(msg) {
   S.strokes++;
+  S.anim = null;
+  S.phase = 'penalty';            // stoppe l'animation en cours (sinon la pénalité se répète)
   toast(msg, 1800);
   S.ball = { ...S.prevBall };
   S.ballLie = lieAt(S.ball.x, S.ball.y);
@@ -643,10 +702,14 @@ function puttPreview() {
 // ---------------------------------------------------------------------
 // Fin de trou et carte de score (Bobby fait le par)
 // ---------------------------------------------------------------------
-const PARS = [4, 5, 3, 4, 3, 4, 5, 3, 4, 4, 5, 4, 5, 3, 4, 3, 4, 5];
+function parOf(h) {
+  if (S.pars && S.pars[h - 1] != null) return S.pars[h - 1];
+  if (S.data && S.holeNo === h) return S.data.par;
+  return 4;
+}
 function matchStatus() {
   let up = 0;
-  for (const [h, s] of Object.entries(S.scores)) { const par = PARS[h - 1]; if (s < par) up++; else if (s > par) up--; }
+  for (const [h, s] of Object.entries(S.scores)) { const par = parOf(h); if (s < par) up++; else if (s > par) up--; }
   return up;
 }
 function sideName() { return 'Vous'; }
@@ -678,7 +741,7 @@ function finishHole(score) {
   let tp = 0, tt = 0;
   for (let h = S.startHole; h <= S.endHole; h++) {
     if (S.scores[h] == null) continue;
-    const s = S.scores[h], p = PARS[h - 1]; tp += p; tt += s;
+    const s = S.scores[h], p = parOf(h); tp += p; tt += s;
     const r = s < p ? '<span class="win">gagné</span>' : s > p ? '<span class="lose">perdu</span>' : '=';
     rows += `<tr><td>${h}</td><td>${p}</td><td><b>${s}</b></td><td>${p}</td><td>${r}</td></tr>`;
   }
@@ -688,8 +751,10 @@ function finishHole(score) {
   if (S.fullRound && S.holeNo >= S.endHole) {
     const up = matchStatus();
     const parcours = S.startHole === 1 && S.endHole === 18 ? 'les 18 trous' : `les trous ${S.startHole} à ${S.endHole}`;
+    const c = courseById(S.course);
+    const lieu = c ? ` — ${c.nomComplet}` : '';
     $('endTitle').textContent = up > 0 ? 'Vous avez battu Bobby !' : up === 0 ? 'Égalité avec Bobby !' : 'Bobby a gagné…';
-    $('endText').textContent = `Fin de la partie : ${tt} coups sur ${parcours} (par ${tp}). ` + (up > 0 ? '« Bien joué. Je vous attends pour la revanche ! » dit Bobby, toujours souriant.' : up === 0 ? '« Match nul… la prochaine fois, je ne vous laisserai rien ! » sourit Bobby.' : '« Merci pour la partie ! Vous reviendrez me défier ? » dit Bobby, ravi.');
+    $('endText').textContent = `Fin de la partie : ${tt} coups sur ${parcours}${lieu} (par ${tp}). ` + (up > 0 ? '« Bien joué. Je vous attends pour la revanche ! » dit Bobby, toujours souriant.' : up === 0 ? '« Match nul… la prochaine fois, je ne vous laisserai rien ! » sourit Bobby.' : '« Merci pour la partie ! Vous reviendrez me défier ? » dit Bobby, ravi.');
   }
   $('nextBtn').textContent = last ? (S.fullRound ? 'Rejouer' : 'Rejouer ce trou') : `Trou ${S.holeNo + 1}`;
   $('endScreen').classList.add('show');
@@ -715,7 +780,7 @@ function setCamera(snap) {
   if (onGreen()) { pad = Math.max(2.5, dist(S.ball, P) * 0.3); }   // zoom serré sur la balle et le trou
   else {
     const club = currentClub();
-    pts.push(step(S.ball, S.aim, club.d * LIE_POWER[S.ballLie]));
+    pts.push(step(S.ball, S.aim, clubCarry(club, S.ballLie)));
   }
   let x0 = Math.min(...pts.map((p) => p.x)) - pad, x1 = Math.max(...pts.map((p) => p.x)) + pad;
   let y0 = Math.min(...pts.map((p) => p.y)) - pad, y1 = Math.max(...pts.map((p) => p.y)) + pad;
@@ -723,11 +788,19 @@ function setCamera(snap) {
   let s = Math.min(V.w / (x1 - x0), V.h / (y1 - y0), onGreen() ? 90 : 12);
   s = Math.max(s, innerWidth / S.data.wm, innerHeight / S.data.hm);   // jamais de bord d'image visible
   let cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-  // on garde l'écran à l'intérieur de l'image du trou
-  const L = (V.x + V.w / 2) / s, R = (innerWidth - V.x - V.w / 2) / s;
-  const T = (V.y + V.h / 2) / s, B = (innerHeight - V.y - V.h / 2) / s;
-  cx = Math.max(L, Math.min(S.data.wm - R, cx));
-  cy = Math.max(T, Math.min(S.data.hm - B, cy));
+  // on garde la vue à l'intérieur de l'image du trou
+  const halfW = V.w / (2 * s), halfH = V.h / (2 * s);
+  cx = S.data.wm <= 2 * halfW ? S.data.wm / 2 : Math.max(halfW, Math.min(S.data.wm - halfW, cx));
+  cy = S.data.hm <= 2 * halfH ? S.data.hm / 2 : Math.max(halfH, Math.min(S.data.hm - halfH, cy));
+  // la balle doit rester visible au-dessus du panneau du bas
+  if (!onGreen()) {
+    const margin = 70;
+    const ballScreenY = V.y + V.h / 2 + (S.ball.y - cy) * s;
+    if (ballScreenY > V.y + V.h - margin) {
+      cy = S.ball.y - (V.h / 2 - margin) / s;
+      cy = S.data.hm <= 2 * halfH ? S.data.hm / 2 : Math.max(halfH, Math.min(S.data.hm - halfH, cy));
+    }
+  }
   S.camTarget = { x: cx, y: cy, s };
   if (snap) S.cam = { ...S.camTarget };
 }
@@ -818,7 +891,7 @@ function drawAim() {
     }
     return;
   }
-  const carry = club.d * LIE_POWER[S.ballLie] * (S.phase === 'power' ? Math.max(0.05, S.power) : 1);
+  const carry = clubCarry(club, S.ballLie) * (S.phase === 'power' ? Math.max(0.05, S.power) : 1);
   const E = worldToScreen(step(S.ball, S.aim, carry));
   ctx.setLineDash([7, 6]); ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(B.x, B.y); ctx.lineTo(E.x, E.y); ctx.stroke(); ctx.setLineDash([]);
@@ -895,7 +968,8 @@ function loop(now) {
 // ---------------------------------------------------------------------
 function updateHud() {
   if (!S.data) return;
-  $('hudTitle').textContent = `T${S.holeNo} · Par ${S.data.par}`;
+  const c = courseById(S.course);
+  $('hudTitle').textContent = `${c ? c.nom + ' · ' : ''}T${S.holeNo} · Par ${S.data.par}`;
   const d = Math.round(dist(S.ball, pin()));
   $('hudSub').textContent = `coup ${S.strokes + 1} · ${d} m`;
   const w = windInHole();
@@ -921,7 +995,7 @@ function updateClub() {
 // ---------------------------------------------------------------------
 function changeClub(dir) {
   if (S.phase !== 'aim' || onGreen()) return;
-  S.clubIdx = Math.max(0, Math.min(CLUBS.length - 1, S.clubIdx + dir));
+  S.clubIdx = Math.max(0, Math.min(clubs().length - 1, S.clubIdx + dir));
   updateClub(); setCamera(false);
 }
 function rotateAim(deg) {
@@ -965,15 +1039,126 @@ function startGame(n, full, end) {
   S.scores = {};
   S.startHole = n;
   S.endHole = end || n;
+  loadWind().then(updateHud);
   startHole(n, full);
 }
-$('startBtn').addEventListener('click', () => startGame(1, true, 18));
+
+// ---------------------------------------------------------------------
+// Accueil : les 12 parcours et le choix blanc / rouge
+// ---------------------------------------------------------------------
+const FALLBACK_COURSES = [
+  { id: 'barbaroux', nom: 'Barbaroux', nomComplet: 'Golf de Barbaroux', dispo: true, pars: [4, 4, 4, 3, 5, 4, 4, 3, 5, 4, 4, 5, 4, 4, 3, 4, 5, 3] },
+  { id: 'biot', nom: 'Biot', nomComplet: 'Golf de Biot (La Bastide du Roy)', dispo: false },
+  { id: 'grande-bastide', nom: 'Grande Bastide', nomComplet: 'Golf de la Grande Bastide', dispo: false },
+  { id: 'esterel', nom: 'Estérel', nomComplet: "Golf de l'Estérel", dispo: false },
+  { id: 'opio', nom: 'Opio', nomComplet: "Golf d'Opio-Valbonne", dispo: false },
+  { id: 'saint-donat', nom: 'St-Donat', nomComplet: 'Golf Country Club de Saint Donat', dispo: false },
+  { id: 'saint-endreol', nom: 'St-Endréol', nomComplet: 'Golf de Saint Endréol', dispo: true, pars: [4, 4, 4, 4, 3, 4, 5, 3, 5, 3, 5, 4, 3, 5, 4, 4, 4, 4] },
+  { id: 'sainte-maxime', nom: 'Ste-Maxime', nomComplet: 'Golf Bluegreen Sainte-Maxime', dispo: false },
+  { id: 'terre-blanche', nom: 'Terre Blanche', nomComplet: 'Golf de Terre Blanche', dispo: false },
+  { id: 'valescure', nom: 'Valescure', nomComplet: 'Old Course de Valescure', dispo: false },
+  { id: 'barbossi', nom: 'Barbossi', nomComplet: 'Golf de Barbossi', dispo: false },
+  { id: 'royal-mougins', nom: 'Royal Mougins', nomComplet: 'Royal Mougins Golf Resort', dispo: false },
+];
+let COURSES = FALLBACK_COURSES;
+const TEE_STORE = 'tab-tee-choice';
+let TEE_CHOICE = {};
+try { TEE_CHOICE = JSON.parse(localStorage.getItem(TEE_STORE)) || {}; } catch (e) { TEE_CHOICE = {}; }
+
+const courseById = (id) => COURSES.find((c) => c.id === id);
+
+function selectCourse(id) {
+  const c = courseById(id);
+  if (!c || !c.dispo) return;
+  S.course = id;
+  S.tee = TEE_CHOICE[id] === 'red' ? 'red' : 'white';
+  S.pars = c.pars || null;
+  S.scores = {};
+  refreshCourseUI();
+}
+
+function refreshCourseUI() {
+  const c = courseById(S.course);
+  if ($('courseLine')) {
+    $('courseLine').textContent = c
+      ? `${c.nomComplet} · départs ${S.tee === 'red' ? 'rouges' : 'blancs'}`
+      : 'Choisissez un parcours';
+  }
+  const btn = $('startBtn');
+  if (btn) {
+    btn.disabled = !c || !c.dispo;
+    btn.textContent = 'Jouer les 18 trous';
+  }
+  document.querySelectorAll('#courseGrid .course').forEach((el) => {
+    el.classList.toggle('sel', el.dataset.id === S.course);
+  });
+}
+
+function renderCourses() {
+  const grid = $('courseGrid');
+  if (!grid) return;
+  grid.innerHTML = '';
+  COURSES.forEach((c) => {
+    const cell = document.createElement('div');
+    cell.className = 'course' + (c.dispo ? '' : ' off');
+    cell.dataset.id = c.id;
+
+    const dot = document.createElement('button');
+    dot.type = 'button';
+    dot.className = 'dot' + (TEE_CHOICE[c.id] === 'red' ? ' red' : '');
+    dot.disabled = !c.dispo;
+    dot.setAttribute('aria-label', `Départs ${TEE_CHOICE[c.id] === 'red' ? 'rouges' : 'blancs'} pour ${c.nomComplet}`);
+    dot.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!c.dispo) return;
+      TEE_CHOICE[c.id] = TEE_CHOICE[c.id] === 'red' ? 'white' : 'red';
+      try { localStorage.setItem(TEE_STORE, JSON.stringify(TEE_CHOICE)); } catch (err) {}
+      dot.classList.toggle('red', TEE_CHOICE[c.id] === 'red');
+      selectCourse(c.id);
+    });
+
+    const name = document.createElement('button');
+    name.type = 'button';
+    name.className = 'name';
+    name.textContent = c.nom;
+    name.disabled = !c.dispo;
+    name.title = c.nomComplet + (c.dispo ? '' : ' — données à venir');
+    name.addEventListener('click', () => selectCourse(c.id));
+
+    cell.appendChild(dot);
+    cell.appendChild(name);
+    grid.appendChild(cell);
+  });
+  refreshCourseUI();
+}
+
+async function loadCourses() {
+  try {
+    const r = await fetch('data/courses.json', { cache: 'no-cache' });
+    const j = await r.json();
+    if (j && Array.isArray(j.courses) && j.courses.length === 12) COURSES = j.courses;
+  } catch (e) { /* hors ligne : liste de secours */ }
+  S.courses = COURSES;
+  renderCourses();
+  if (!S.course) {
+    const first = COURSES.find((c) => c.dispo);
+    if (first) selectCourse(first.id);
+  }
+}
+
+$('startBtn').addEventListener('click', () => {
+  if (!S.course) { toast('Choisissez un parcours', 1500); return; }
+  startGame(1, true, 18);
+});
 const grid = $('holeGrid');
 [[1, 3], [4, 6], [7, 9], [10, 12], [13, 15], [16, 18]].forEach(([a, b]) => {
   const btn = document.createElement('button');
   btn.textContent = `${a}-${b}`;
   btn.setAttribute('aria-label', `Jouer les trous ${a} à ${b}`);
-  btn.addEventListener('click', () => startGame(a, true, b));
+  btn.addEventListener('click', () => {
+    if (!S.course) { toast('Choisissez un parcours', 1500); return; }
+    startGame(a, true, b);
+  });
   grid.appendChild(btn);
 });
 $('nextBtn').addEventListener('click', () => {
@@ -981,7 +1166,14 @@ $('nextBtn').addEventListener('click', () => {
   else if (S.fullRound) { S.scores = {}; startHole(S.startHole, true); }
   else { delete S.scores[S.holeNo]; startHole(S.holeNo, false); }
 });
-$('menuBtn').addEventListener('click', () => { $('endScreen').classList.remove('show'); $('startScreen').classList.add('show'); document.body.classList.add('home'); });
+$('menuBtn').addEventListener('click', () => {
+  $('endScreen').classList.remove('show');
+  $('startScreen').classList.add('show');
+  document.body.classList.add('home');
+  refreshCourseUI();
+});
+
+loadCourses();
 
 addEventListener('resize', resize);
 resize();

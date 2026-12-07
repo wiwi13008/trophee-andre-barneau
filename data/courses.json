@@ -1,0 +1,82 @@
+{
+  "courses": [
+    {
+      "id": "barbaroux",
+      "nom": "Barbaroux",
+      "nomComplet": "Golf de Barbaroux",
+      "dispo": true,
+      "lat": 43.40632,
+      "lon": 6.17025,
+      "pars": [4, 4, 4, 3, 5, 4, 4, 3, 5, 4, 4, 5, 4, 4, 3, 4, 5, 3]
+    },
+    {
+      "id": "biot",
+      "nom": "Biot",
+      "nomComplet": "Golf de Biot (La Bastide du Roy)",
+      "dispo": false
+    },
+    {
+      "id": "grande-bastide",
+      "nom": "Grande Bastide",
+      "nomComplet": "Golf de la Grande Bastide",
+      "dispo": false
+    },
+    {
+      "id": "esterel",
+      "nom": "Estérel",
+      "nomComplet": "Golf de l'Estérel",
+      "dispo": false
+    },
+    {
+      "id": "opio",
+      "nom": "Opio",
+      "nomComplet": "Golf d'Opio-Valbonne",
+      "dispo": false
+    },
+    {
+      "id": "saint-donat",
+      "nom": "St-Donat",
+      "nomComplet": "Golf Country Club de Saint Donat",
+      "dispo": false
+    },
+    {
+      "id": "saint-endreol",
+      "nom": "St-Endréol",
+      "nomComplet": "Golf de Saint Endréol",
+      "dispo": true,
+      "lat": 43.49480,
+      "lon": 6.58556,
+      "pars": [4, 4, 4, 4, 3, 4, 5, 3, 5, 3, 5, 4, 3, 5, 4, 4, 4, 4]
+    },
+    {
+      "id": "sainte-maxime",
+      "nom": "Ste-Maxime",
+      "nomComplet": "Golf Bluegreen Sainte-Maxime",
+      "dispo": false
+    },
+    {
+      "id": "terre-blanche",
+      "nom": "Terre Blanche",
+      "nomComplet": "Golf de Terre Blanche",
+      "dispo": false
+    },
+    {
+      "id": "valescure",
+      "nom": "Valescure",
+      "nomComplet": "Old Course de Valescure",
+      "dispo": false
+    },
+    {
+      "id": "barbossi",
+      "nom": "Barbossi",
+      "nomComplet": "Golf de Barbossi",
+      "dispo": false
+    },
+    {
+      "id": "royal-mougins",
+      "nom": "Royal Mougins",
+      "nomComplet": "Royal Mougins Golf Resort",
+      "dispo": false
+    }
+  ]
+}
